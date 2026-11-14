@@ -1,30 +1,31 @@
+import { Helmet } from 'react-helmet-async'
 import { LogoMark } from '../components/Logo'
-import { socials } from '../data/socials'
 import { FORM_URL } from '../components/home/Stagger'
-import { Helmet } from "react-helmet-async"
+import { socials } from '../data/socials'
 
-export type LinkItem = {
+type LinkItem = {
     label: string,
     href: string,
     path: string
 }
 
-
-const request: LinkItem = {
-    label: 'Request Bike Parking',
-    href: FORM_URL,
-    path: "M6 2h9l5 5v15H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm8 1v5h5M8 12h8M8 16h8M8 20h5"
-}
+// The request called it Twitter, so keep the old name next to X.
+const socialLinks: LinkItem[] = socials.map((social) =>
+    social.label === 'X' ? { ...social, label: 'X (Twitter)' } : social
+)
 
 const email: LinkItem = {
     label: 'Email',
     href: 'mailto:bpat.toronto@gmail.com',
-    path: "M3 5h18v14H3V5Zm0 1 9 7 9-7"
+    path: 'M3 5h18v14H3V5Zm0 1 9 7 9-7',
 }
 
-const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+const links: LinkItem[] = [...socialLinks, email]
 
-const socialLinks: LinkItem[] = [email, ...socials, request]
+// A page with a border and two lines of text, cut out so it works with fill.
+const formIcon = 'M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm0 2v16h12V8h-4V4H6Zm2 7h8v2H8v-2Zm0 4h8v2H8v-2Z'
+
+const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
 
 function Icon({ path }: { path: string }) {
     return (
@@ -35,10 +36,6 @@ function Icon({ path }: { path: string }) {
 }
 
 export default function FollowPage() {
-    //useEffect(() => {
-    //    document.title = 'Follow Bike Parking Alliance of Toronto'
-    //})
-
     return (
         <>
             <Helmet>
@@ -52,23 +49,8 @@ export default function FollowPage() {
                     <h1 className="mt-4 text-2xl font-semibold tracking-[-0.015em]">BPAT</h1>
                     <p className="mt-2 leading-relaxed text-white/65">All our links.</p>
 
-                    {/*<div className="mt-6 flex justify-center gap-3">
-                        {socialLinks.map((link) => (
-                            <a
-                                key={link.label}
-                                href={link.href}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                aria-label={link.label}
-                                className={`flex h-11 w-11 items-center justify-center rounded-full bg-white text-pine-950 transition-colors hover:bg-pine-100 ${focusRing}`}
-                            >
-                                <Icon path={link.path} />
-                            </a>
-                        ))}
-                    </div> */}
-
                     <div className="mt-8 flex flex-col gap-3">
-                        {socialLinks.map((link) => {
+                        {links.map((link) => {
                             const isWebLink = link.href.startsWith('http')
 
                             return (
@@ -77,13 +59,25 @@ export default function FollowPage() {
                                     href={link.href}
                                     target={isWebLink ? '_blank' : undefined}
                                     rel={isWebLink ? 'noopener noreferrer' : undefined}
-                                    className={`flex items-center justify-center gap-2.5 rounded-lg bg-white px-4 py-3.5 font-medium text-pine-950 transition-colors hover:bg-pine-100 ${focusRing}`}
+                                    className={`flex items-center justify-center gap-2.5 rounded-lg border border-white/25 px-4 py-3.5 font-medium transition-colors hover:border-white/60 hover:bg-white/5 ${focusRing}`}
                                 >
                                     <Icon path={link.path} />
                                     {link.label}
                                 </a>
                             )
                         })}
+                    </div>
+
+                    <div className="mt-6 border-t border-white/10 pt-6">
+                        <a
+                            href={FORM_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`flex items-center justify-center gap-2.5 rounded-lg bg-white px-4 py-3.5 font-medium text-pine-950 transition-colors hover:bg-pine-100 ${focusRing}`}
+                        >
+                            <Icon path={formIcon} />
+                            Request bike parking
+                        </a>
                     </div>
                 </div>
             </main>
