@@ -7,6 +7,7 @@ const links = [
   { to: '/#approach', label: 'How it works' },
   { to: '/#team', label: 'Team' },
   { to: '/map', label: 'Parking map' },
+  { to: '/blogs', label: 'Blogs' },
 ]
 
 /** Site header. Pages without a photo hero pass `solid` to start on the light bar. */
