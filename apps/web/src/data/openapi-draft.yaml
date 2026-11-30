@@ -8,7 +8,7 @@ info:
   description: |
     > **Draft.** These are the endpoints BPAT plans to build. None of them are live yet, and they will change.
 
-    The BPAT API powers the blog and team pages on [bpat.ca](https://bpat.ca), tracks requests for new bike racks, and serves the map data behind the Gap Map.
+    The BPAT API runs the content on [bpat.ca](https://bpat.ca) (the blog, team page, FAQ, and property owner guides), tracks outreach from the first rack request to an installed rack, and serves the map data behind the Gap Map.
 
     ## Conventions
 
@@ -22,11 +22,9 @@ info:
 
     Public endpoints need no auth. Team endpoints use a session cookie, set when a team member signs in with Google. Only emails on the team list can sign in, and each person has one role:
 
-    | Role | Can |
-    | --- | --- |
-    | `writer` | Write and edit their own draft posts, upload media |
-    | `editor` | Everything a writer can, plus publish, edit any post, manage tags, team members, and rack requests |
-    | `admin` | Everything, plus manage who can sign in |
+    - **`writer`** can write and edit their own draft posts, and upload media.
+    - **`editor`** can do everything a writer can, plus publish, edit any post, and manage tags, the team page, the FAQ, guides, rack requests, properties, and sign-ups.
+    - **`admin`** can do everything, plus manage who can sign in and read the audit log.
   contact:
     name: BPAT
     email: bpat.toronto@gmail.com
@@ -44,22 +42,44 @@ tags:
     description: Images uploaded for posts and team headshots.
   - name: Team
     description: The people shown on bpat.ca/team.
+  - name: FAQ
+    description: The questions and answers at the bottom of the bpat.ca homepage.
+  - name: Guides
+    description: |
+      Guides for property owners, like the plaza guide and the building guide on the homepage.
+      Owners request a guide with their contact details, which gives the team a lead to follow up.
+  - name: Redirects
+    description: Old bpat.ca URLs that should send visitors somewhere new. Changing a post's slug adds one automatically.
   - name: Rack requests
     description: |
       Requests for new bike parking, from the form on bpat.ca. The team moves each request through
       `new` → `reviewing` → `owner_contacted` → `approved` → `installed` (or `declined`).
+  - name: Properties
+    description: |
+      Buildings and plazas BPAT is talking to. A property collects every rack request and guide request at that address,
+      plus who owns or manages it, so outreach doesn't start from scratch each time.
+  - name: Sign-ups
+    description: People who want to help, hear about BPAT's work, or host a rack.
+  - name: Stats
+    description: Headline numbers about BPAT's impact, for the homepage and reports to councillors.
   - name: Reports
     description: BPAT's copy of BikeSpace reports of bike parking problems, synced from the BikeSpace API every hour.
   - name: Racks
     description: Existing bike racks, from the City of Toronto's open data and BPAT installs.
   - name: Gaps
     description: Where demand for bike parking (reports and requests) outstrips supply (racks), scored on a grid.
+  - name: Wards
+    description: Toronto's 25 city wards, with each ward's councillor and how its bike parking compares.
   - name: Tiles
     description: Vector tiles for the Gap Map, so the browser only downloads what's on screen.
+  - name: Geocoding
+    description: Turns an address into coordinates, limited to Toronto. Used by the request form and the map's search box.
   - name: Auth
     description: Google sign-in and sessions for the team.
   - name: Users
     description: Who on the team can sign in, and with which role.
+  - name: Audit log
+    description: A record of who changed what, for admins.
   - name: Site
     description: Housekeeping for the bpat.ca website.
   - name: Health
@@ -67,13 +87,13 @@ tags:
 
 x-tagGroups:
   - name: Content
-    tags: [Posts, Tags, Media, Team]
-  - name: Rack requests
-    tags: [Rack requests]
+    tags: [Posts, Tags, Media, Team, FAQ, Guides, Redirects]
+  - name: Outreach
+    tags: [Rack requests, Properties, Sign-ups, Stats]
   - name: Map data
-    tags: [Reports, Racks, Gaps, Tiles]
+    tags: [Reports, Racks, Gaps, Wards, Tiles, Geocoding]
   - name: Accounts
-    tags: [Auth, Users]
+    tags: [Auth, Users, Audit log]
   - name: Operations
     tags: [Site, Health]
 
@@ -584,6 +604,18 @@ paths:
         in: path
         required: true
         schema: { type: string, format: uuid }
+    get:
+      tags: [Team]
+      operationId: getTeamMember
+      summary: Get a team member
+      security: [{}]
+      responses:
+        '200':
+          description: The team member.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamMember' }
+        '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [Team]
       operationId: updateTeamMember
@@ -617,7 +649,360 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  # ---------------------------------------------------------------- FAQ
+  /v1/faqs:
+    get:
+      tags: [FAQ]
+      operationId: listFaqs
+      summary: List FAQ entries
+      description: Public. In the order they appear on the homepage.
+      security: [{}]
+      responses:
+        '200':
+          description: Every entry.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Faq' }
+    post:
+      tags: [FAQ]
+      operationId: createFaq
+      summary: Add an FAQ entry
+      description: Editors and up. New entries go at the end. Saving rebuilds bpat.ca.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FaqInput' }
+      responses:
+        '201':
+          description: The new entry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Faq' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/faqs/order:
+    put:
+      tags: [FAQ]
+      operationId: reorderFaqs
+      summary: Reorder the FAQ
+      description: Editors and up. Send every entry's id in the new order.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  items: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Every entry, in the new order.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Faq' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/faqs/{faqId}:
+    parameters:
+      - name: faqId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [FAQ]
+      operationId: updateFaq
+      summary: Edit an FAQ entry
+      description: Editors and up.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FaqInput' }
+      responses:
+        '200':
+          description: The updated entry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Faq' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [FAQ]
+      operationId: deleteFaq
+      summary: Delete an FAQ entry
+      description: Editors and up.
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Guides
+  /v1/guides:
+    get:
+      tags: [Guides]
+      operationId: listGuides
+      summary: List guides
+      description: Public. The guides offered to property owners on bpat.ca.
+      security: [{}]
+      responses:
+        '200':
+          description: Every published guide.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Guide' }
+    post:
+      tags: [Guides]
+      operationId: createGuide
+      summary: Add a guide
+      description: Editors and up. Upload the PDF to Media first, then pass its id as `fileId`.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GuideInput' }
+      responses:
+        '201':
+          description: The new guide.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Guide' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/guides/{guideId}:
+    parameters:
+      - $ref: '#/components/parameters/guideId'
+    get:
+      tags: [Guides]
+      operationId: getGuide
+      summary: Get a guide
+      description: Public. The guide's pitch and key points. The PDF itself is emailed to people who request it.
+      security: [{}]
+      responses:
+        '200':
+          description: The guide.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Guide' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Guides]
+      operationId: updateGuide
+      summary: Edit a guide
+      description: Editors and up.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GuideInput' }
+      responses:
+        '200':
+          description: The updated guide.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Guide' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Guides]
+      operationId: deleteGuide
+      summary: Delete a guide
+      description: Editors and up. Past requests for it are kept.
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/guides/{guideId}/requests:
+    parameters:
+      - $ref: '#/components/parameters/guideId'
+    post:
+      tags: [Guides]
+      operationId: requestGuide
+      summary: Request a guide
+      description: |
+        Public. This replaces the "Get the guide" email links on the homepage. BPAT emails the guide,
+        and the request is added to the matching property (or a new one) so the team can follow up.
+        Limited to 5 requests per hour per IP address.
+      security: [{}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GuideRequestInput' }
+      responses:
+        '202':
+          description: The guide is on its way.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Check your inbox for the plaza guide. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    get:
+      tags: [Guides]
+      operationId: listGuideRequests
+      summary: List requests for a guide
+      description: Editors and up. Newest first. Each one is a lead to follow up.
+      security: [{ session: [] }]
+      parameters:
+        - name: followedUp
+          in: query
+          schema: { type: boolean }
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: A page of requests.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/GuideRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Redirects
+  /v1/redirects:
+    get:
+      tags: [Redirects]
+      operationId: listRedirects
+      summary: List redirects
+      description: Editors and up. These are written into the site's Netlify redirects on every build.
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Every redirect.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Redirect' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Redirects]
+      operationId: createRedirect
+      summary: Add a redirect
+      description: Editors and up.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RedirectInput' }
+      responses:
+        '201':
+          description: The new redirect.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Redirect' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/redirects/{redirectId}:
+    parameters:
+      - name: redirectId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [Redirects]
+      operationId: deleteRedirect
+      summary: Delete a redirect
+      description: Editors and up.
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   # ---------------------------------------------------------------- Rack requests
+  /v1/rack-requests/export:
+    get:
+      tags: [Rack requests]
+      operationId: exportRackRequests
+      summary: Export rack requests
+      description: Editors and up. A spreadsheet of requests, for sharing with councillors or partners. Contact details are left out unless you ask for them.
+      security: [{ session: [] }]
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/RackRequestStatus' }
+        - name: ward
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 25 }
+        - name: includeContacts
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: A CSV file.
+          headers:
+            Content-Disposition:
+              schema: { type: string, example: 'attachment; filename="rack-requests-2026-11-30.csv"' }
+          content:
+            text/csv:
+              schema: { type: string }
+              example: |
+                id,status,address,ward,requesterType,spacesWanted,createdAt
+                3f1c...,owner_contacted,410 Bloor St W,11,business,6,2026-11-02T15:04:00Z
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /v1/rack-requests:
     post:
       tags: [Rack requests]
@@ -697,6 +1082,17 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Rack requests]
+      operationId: deleteRackRequest
+      summary: Delete a rack request
+      description: Admins only. For spam. Real requests should be `declined` instead, so the history stays.
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [Rack requests]
       operationId: updateRackRequest
@@ -749,6 +1145,230 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  # ---------------------------------------------------------------- Properties
+  /v1/properties:
+    get:
+      tags: [Properties]
+      operationId: listProperties
+      summary: List properties
+      description: Editors and up. Most recently active first.
+      security: [{ session: [] }]
+      parameters:
+        - name: q
+          in: query
+          description: Search by address or owner name.
+          schema: { type: string, example: Bloor }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/PropertyStatus' }
+        - $ref: '#/components/parameters/bbox'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: A page of properties.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Property' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Properties]
+      operationId: createProperty
+      summary: Add a property
+      description: Editors and up. For places the team wants to approach before anyone has asked.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PropertyInput' }
+      responses:
+        '201':
+          description: The new property.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Property' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: There's already a property at that address.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/properties/{propertyId}:
+    parameters:
+      - name: propertyId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Properties]
+      operationId: getProperty
+      summary: Get a property
+      description: Editors and up. Includes every rack request and guide request at this address.
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: The property and its history.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PropertyDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Properties]
+      operationId: updateProperty
+      summary: Update a property
+      description: Editors and up. Change the owner contact, status, or notes.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PropertyInput' }
+      responses:
+        '200':
+          description: The updated property.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Property' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Sign-ups
+  /v1/signups:
+    post:
+      tags: [Sign-ups]
+      operationId: createSignup
+      summary: Sign up
+      description: |
+        Public. Answers "How can I get involved?" with a form. Signing up again with the same email updates the existing sign-up.
+        Limited to 5 per hour per IP address.
+      security: [{}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupInput' }
+      responses:
+        '201':
+          description: Signed up. A confirmation email is on its way.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    get:
+      tags: [Sign-ups]
+      operationId: listSignups
+      summary: List sign-ups
+      description: Editors and up. Newest first.
+      security: [{ session: [] }]
+      parameters:
+        - name: interest
+          in: query
+          schema: { $ref: '#/components/schemas/Interest' }
+        - name: ward
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 25 }
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: A page of sign-ups.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Signup' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/signups/unsubscribe:
+    post:
+      tags: [Sign-ups]
+      operationId: unsubscribe
+      summary: Unsubscribe
+      description: Public. Every email BPAT sends links here with a one-time token.
+      security: [{}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+                interests:
+                  type: array
+                  description: Leave out to unsubscribe from everything.
+                  items: { $ref: '#/components/schemas/Interest' }
+      responses:
+        '204': { description: Unsubscribed. }
+        '400':
+          description: The link has expired or was already used.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/signups/{signupId}:
+    parameters:
+      - name: signupId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [Sign-ups]
+      operationId: deleteSignup
+      summary: Delete someone's details
+      description: Admins only. For when someone asks BPAT to delete what it holds about them.
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Stats
+  /v1/stats:
+    get:
+      tags: [Stats]
+      operationId: getStats
+      summary: Get impact numbers
+      description: Public. Updated after every sync and every status change on a rack request.
+      security: [{}]
+      responses:
+        '200':
+          description: The numbers.
+          headers:
+            Cache-Control:
+              schema: { type: string, example: 'public, max-age=300' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Stats' }
+
   # ---------------------------------------------------------------- Reports
   /v1/reports:
     get:
@@ -788,6 +1408,33 @@ paths:
                         items: { $ref: '#/components/schemas/Report' }
             application/geo+json:
               schema: { $ref: '#/components/schemas/PointFeatureCollection' }
+
+    post:
+      tags: [Reports]
+      operationId: createReport
+      summary: Report a parking problem
+      description: |
+        Public. What the Gap Map's report form sends. BPAT checks the CAPTCHA and rate limit, then passes the report on to BikeSpace,
+        so it shows up for everyone who uses BikeSpace data, not just BPAT.
+      security: [{}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReportInput' }
+      responses:
+        '201':
+          description: The report, with the id BikeSpace gave it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502':
+          description: BikeSpace didn't accept the report. Nothing was saved. Try again later.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /v1/reports/{reportId}:
     parameters:
@@ -942,6 +1589,46 @@ paths:
               schema: { $ref: '#/components/schemas/GapDetail' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  # ---------------------------------------------------------------- Wards
+  /v1/wards:
+    get:
+      tags: [Wards]
+      operationId: listWards
+      summary: List wards
+      description: Public. All 25 wards with their numbers, worst gap score first.
+      security: [{}]
+      responses:
+        '200':
+          description: Every ward.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Ward' }
+
+  /v1/wards/{wardId}:
+    parameters:
+      - name: wardId
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1, maximum: 25, example: 11 }
+    get:
+      tags: [Wards]
+      operationId: getWard
+      summary: Get a ward
+      description: Public. One ward's boundary, its worst gaps, and recent installs. Useful when writing to a councillor.
+      security: [{}]
+      responses:
+        '200':
+          description: The ward.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WardDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   # ---------------------------------------------------------------- Tiles
   /v1/tiles/{layer}/{z}/{x}/{y}.mvt:
     get:
@@ -978,6 +1665,36 @@ paths:
               schema: { type: string, format: binary }
         '204': { description: Nothing in this tile. }
         '400': { $ref: '#/components/responses/BadRequest' }
+
+  # ---------------------------------------------------------------- Geocoding
+  /v1/geocode:
+    get:
+      tags: [Geocoding]
+      operationId: geocode
+      summary: Look up an address
+      description: Public. Matches inside Toronto only, best match first. Limited to 60 lookups a minute per IP address.
+      security: [{}]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 3, example: 410 Bloor St W }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10, default: 5 }
+      responses:
+        '200':
+          description: Matching places.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/GeocodeResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   # ---------------------------------------------------------------- Auth
   /v1/auth/google:
@@ -1160,7 +1877,68 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  # ---------------------------------------------------------------- Audit log
+  /v1/audit-log:
+    get:
+      tags: [Audit log]
+      operationId: listAuditEvents
+      summary: List changes
+      description: Admins only. Every change anyone on the team made, newest first. Kept for a year.
+      security: [{ session: [] }]
+      parameters:
+        - name: actor
+          in: query
+          description: Only changes by this user.
+          schema: { type: string, format: uuid }
+        - name: targetType
+          in: query
+          schema: { $ref: '#/components/schemas/AuditTargetType' }
+        - name: targetId
+          in: query
+          schema: { type: string }
+        - name: since
+          in: query
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: A page of changes.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/AuditEvent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   # ---------------------------------------------------------------- Site
+  /v1/site/builds:
+    get:
+      tags: [Site]
+      operationId: listSiteBuilds
+      summary: List recent builds
+      description: Editors and up. The last 20 Netlify builds of bpat.ca, so you can see when a publish went live.
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Recent builds, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Build' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /v1/site/rebuild:
     post:
       tags: [Site]
@@ -1242,6 +2020,11 @@ components:
       schema: { type: string, format: uuid }
     userId:
       name: userId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    guideId:
+      name: guideId
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -1712,3 +2495,307 @@ components:
         racks:
           type: array
           items: { $ref: '#/components/schemas/Rack' }
+
+    Faq:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        question: { type: string, example: How does BPAT get bike racks installed? }
+        answer:
+          type: string
+          description: Markdown.
+          example: We map where racks are missing, then work with property owners to install them.
+        order: { type: integer, example: 2 }
+        updatedAt: { type: string, format: date-time }
+
+    FaqInput:
+      type: object
+      properties:
+        question: { type: string, maxLength: 200 }
+        answer: { type: string, maxLength: 3000 }
+
+    Guide:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string, example: plaza }
+        audience: { type: string, example: Plaza and storefront owners }
+        title: { type: string, example: A rack outside your door, this season }
+        points:
+          type: array
+          items: { type: string }
+          example: [Fits in half a parking spot or unused concrete, We scope the site and recommend vendors]
+        cta: { type: string, example: Get the plaza guide }
+        requestCount: { type: integer, description: Team only., example: 14 }
+        updatedAt: { type: string, format: date-time }
+
+    GuideInput:
+      type: object
+      properties:
+        slug: { type: string, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+        audience: { type: string }
+        title: { type: string }
+        points:
+          type: array
+          maxItems: 5
+          items: { type: string }
+        cta: { type: string }
+        fileId: { type: string, format: uuid, description: The guide's PDF, uploaded through Media. }
+        published: { type: boolean, default: false }
+
+    GuideRequestInput:
+      type: object
+      required: [email, role, captchaToken]
+      properties:
+        name: { type: string, example: Jane Doe }
+        email: { type: string, format: email, example: jane@example.com }
+        role:
+          type: string
+          enum: [owner, manager, tenant, business, other]
+        address: { type: string, example: 410 Bloor St W, Toronto }
+        message: { type: string, maxLength: 2000 }
+        captchaToken: { type: string }
+
+    GuideRequest:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        guide:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            title: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [owner, manager, tenant, business, other] }
+        address: { type: string }
+        message: { type: string }
+        property:
+          oneOf:
+            - type: object
+              properties:
+                id: { type: string, format: uuid }
+                address: { type: string }
+            - type: 'null'
+        followedUp: { type: boolean }
+        createdAt: { type: string, format: date-time }
+
+    Redirect:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        from: { type: string, example: /blog/old-post }
+        to: { type: string, example: /blogs/why-bloor-needs-more-racks }
+        permanent: { type: boolean, default: true }
+        createdBy:
+          oneOf:
+            - $ref: '#/components/schemas/UserSummary'
+            - type: 'null'
+          description: '`null` when the API made it, for example after a slug change.'
+        createdAt: { type: string, format: date-time }
+
+    RedirectInput:
+      type: object
+      required: [from, to]
+      properties:
+        from: { type: string, pattern: '^/' }
+        to: { type: string }
+        permanent: { type: boolean, default: true }
+
+    PropertyStatus:
+      type: string
+      enum: [prospect, in_conversation, committed, installed, not_interested]
+
+    Property:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        address: { type: string, example: 410 Bloor St W, Toronto }
+        location: { $ref: '#/components/schemas/LatLng' }
+        ward: { type: integer, example: 11 }
+        type:
+          type: string
+          enum: [plaza, storefront, apartment, office, institution, other]
+        status: { $ref: '#/components/schemas/PropertyStatus' }
+        contact:
+          type: object
+          description: The owner or manager the team talks to.
+          properties:
+            name: { type: string, example: Jane Doe }
+            role: { type: string, example: Property manager }
+            email: { type: string, format: email, example: jane@example.com }
+            phone: { type: string, example: 416-555-0100 }
+        notes: { type: string }
+        rackRequestCount: { type: integer, example: 3 }
+        guideRequestCount: { type: integer, example: 1 }
+        lastActivityAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    PropertyInput:
+      type: object
+      properties:
+        address: { type: string }
+        location: { $ref: '#/components/schemas/LatLng' }
+        type:
+          type: string
+          enum: [plaza, storefront, apartment, office, institution, other]
+        status: { $ref: '#/components/schemas/PropertyStatus' }
+        contact:
+          type: object
+          properties:
+            name: { type: string }
+            role: { type: string }
+            email: { type: string, format: email }
+            phone: { type: string }
+        notes: { type: string, maxLength: 5000 }
+
+    PropertyDetail:
+      allOf:
+        - $ref: '#/components/schemas/Property'
+        - type: object
+          properties:
+            rackRequests:
+              type: array
+              items: { $ref: '#/components/schemas/RackRequest' }
+            guideRequests:
+              type: array
+              items: { $ref: '#/components/schemas/GuideRequest' }
+
+    Interest:
+      type: string
+      enum: [volunteer, newsletter, host_a_rack, other]
+
+    SignupInput:
+      type: object
+      required: [email, interests, captchaToken]
+      properties:
+        name: { type: string, example: Jane Doe }
+        email: { type: string, format: email, example: jane@example.com }
+        interests:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/Interest' }
+          example: [volunteer, newsletter]
+        ward:
+          type: integer
+          minimum: 1
+          maximum: 25
+          description: Where they live, so they hear about work nearby.
+        message: { type: string, maxLength: 2000 }
+        captchaToken: { type: string }
+
+    Signup:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        interests:
+          type: array
+          items: { $ref: '#/components/schemas/Interest' }
+        ward: { type: [integer, 'null'] }
+        message: { type: string }
+        confirmedAt: { type: [string, 'null'], format: date-time, description: When they clicked the link in the confirmation email. }
+        createdAt: { type: string, format: date-time }
+
+    Stats:
+      type: object
+      properties:
+        racksInstalled: { type: integer, description: Racks installed through BPAT., example: 12 }
+        rackSpacesAdded: { type: integer, example: 64 }
+        openRequests: { type: integer, example: 37 }
+        propertiesInConversation: { type: integer, example: 9 }
+        reportsMapped: { type: integer, example: 1546 }
+        wardsWithInstalls: { type: integer, example: 5 }
+        updatedAt: { type: string, format: date-time }
+
+    ReportInput:
+      type: object
+      required: [location, issues, parkingDuration, captchaToken]
+      properties:
+        location: { $ref: '#/components/schemas/LatLng' }
+        issues:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/Issue' }
+        parkingDuration:
+          type: string
+          enum: [minutes, hours, overnight, multiday]
+        parkingTime: { type: string, format: date-time, description: Defaults to now. }
+        comments: { type: string, maxLength: 1000 }
+        captchaToken: { type: string }
+
+    Ward:
+      type: object
+      properties:
+        id: { type: integer, minimum: 1, maximum: 25, example: 11 }
+        name: { type: string, example: University-Rosedale }
+        councillor:
+          type: object
+          properties:
+            name: { type: string }
+            email: { type: string, format: email }
+            url: { type: string, format: uri }
+        reports: { type: integer, example: 212 }
+        openRequests: { type: integer, example: 8 }
+        rackSpaces: { type: integer, example: 940 }
+        racksInstalledByBpat: { type: integer, example: 3 }
+        gapScore: { type: integer, minimum: 0, maximum: 100, description: Average score of the ward's worst 10 cells., example: 71 }
+
+    WardDetail:
+      allOf:
+        - $ref: '#/components/schemas/Ward'
+        - type: object
+          properties:
+            boundary:
+              type: object
+              description: GeoJSON Polygon or MultiPolygon.
+              properties:
+                type: { type: string, enum: [Polygon, MultiPolygon] }
+                coordinates: { type: array, items: {} }
+            topGaps:
+              type: array
+              items: { $ref: '#/components/schemas/GapProperties' }
+            recentInstalls:
+              type: array
+              items: { $ref: '#/components/schemas/Rack' }
+
+    GeocodeResult:
+      type: object
+      properties:
+        label: { type: string, example: 410 Bloor St W, Toronto, ON M5S 1X5 }
+        location: { $ref: '#/components/schemas/LatLng' }
+        ward: { type: integer, example: 11 }
+        property:
+          description: The BPAT property at this address, if there is one. Team only.
+          oneOf:
+            - type: object
+              properties:
+                id: { type: string, format: uuid }
+                status: { $ref: '#/components/schemas/PropertyStatus' }
+            - type: 'null'
+
+    AuditTargetType:
+      type: string
+      enum: [post, tag, media, team_member, faq, guide, redirect, rack_request, property, signup, user, site]
+
+    AuditEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        actor: { $ref: '#/components/schemas/UserSummary' }
+        action: { type: string, example: post.publish }
+        targetType: { $ref: '#/components/schemas/AuditTargetType' }
+        targetId: { type: string, example: 7d1e0c4a-2f8b-4c1e-9a55-3b2d6f0e8a91 }
+        summary: { type: string, example: Published "Why Bloor Street needs more bike racks" }
+        createdAt: { type: string, format: date-time }
+
+    Build:
+      type: object
+      properties:
+        id: { type: string, example: 6750a1f2c3d4e5f6a7b8c9d0 }
+        status: { type: string, enum: [queued, building, ready, failed] }
+        trigger: { type: string, enum: [publish, unpublish, content_change, schedule, manual] }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        commit: { type: string, description: The bpat.ca site commit that was built. }
