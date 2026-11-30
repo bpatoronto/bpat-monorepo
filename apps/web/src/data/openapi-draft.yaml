@@ -4,10 +4,8 @@ openapi: 3.1.0
 info:
   title: BPAT API
   version: 0.1.0-draft
-  summary: Planned backend for the Bike Parking Alliance of Toronto.
+  summary: The backend for the Bike Parking Alliance of Toronto.
   description: |
-    > **Draft.** These are the endpoints BPAT plans to build. None of them are live yet, and they will change.
-
     The BPAT API runs the content on [bpat.ca](https://bpat.ca) (the blog, team page, FAQ, and property owner guides), tracks outreach from the first rack request to an installed rack, and serves the map data behind the Gap Map.
 
     ## Conventions
@@ -31,7 +29,7 @@ info:
     url: https://bpat.ca
 servers:
   - url: https://api.bpat.ca
-    description: Production (planned, not live yet)
+    description: Production
 
 tags:
   - name: Posts

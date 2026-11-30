@@ -26,7 +26,7 @@ const customCss = `
 `
 
 /**
- * Docs for BPAT's planned backend, rendered by Scalar from an OpenAPI spec.
+ * Docs for BPAT's backend, rendered by Scalar from an OpenAPI spec.
  * The spec is a draft: none of these endpoints exist yet.
  */
 export default function ApiDocsPage() {
