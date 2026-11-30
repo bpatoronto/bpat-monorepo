@@ -1,0 +1,1714 @@
+# DRAFT. Placeholder spec for /api-docs. Nothing here is built yet.
+# When the real backend exists, delete this file and point the page at the API's generated /openapi.json.
+openapi: 3.1.0
+info:
+  title: BPAT API
+  version: 0.1.0-draft
+  summary: Planned backend for the Bike Parking Alliance of Toronto.
+  description: |
+    > **Draft.** These are the endpoints BPAT plans to build. None of them are live yet, and they will change.
+
+    The BPAT API powers the blog and team pages on [bpat.ca](https://bpat.ca), tracks requests for new bike racks, and serves the map data behind the Gap Map.
+
+    ## Conventions
+
+    - **Versioning.** Every path starts with `/v1`.
+    - **Formats.** Requests and responses are JSON. Map endpoints can also return GeoJSON: send `Accept: application/geo+json`.
+    - **Paging.** Lists take `limit` and `cursor`, and return `nextCursor` until there's nothing left.
+    - **Errors.** Every error has the same shape: `{ "error": { "code": "not_found", "message": "..." } }`.
+    - **Timestamps** are ISO 8601 in UTC. **Coordinates** are WGS 84 (`lat`, `lng`).
+
+    ## Authentication
+
+    Public endpoints need no auth. Team endpoints use a session cookie, set when a team member signs in with Google. Only emails on the team list can sign in, and each person has one role:
+
+    | Role | Can |
+    | --- | --- |
+    | `writer` | Write and edit their own draft posts, upload media |
+    | `editor` | Everything a writer can, plus publish, edit any post, manage tags, team members, and rack requests |
+    | `admin` | Everything, plus manage who can sign in |
+  contact:
+    name: BPAT
+    email: bpat.toronto@gmail.com
+    url: https://bpat.ca
+servers:
+  - url: https://api.bpat.ca
+    description: Production (planned, not live yet)
+
+tags:
+  - name: Posts
+    description: Blog posts. Published posts are public. Drafts are visible to the team.
+  - name: Tags
+    description: Topics used to group blog posts.
+  - name: Media
+    description: Images uploaded for posts and team headshots.
+  - name: Team
+    description: The people shown on bpat.ca/team.
+  - name: Rack requests
+    description: |
+      Requests for new bike parking, from the form on bpat.ca. The team moves each request through
+      `new` → `reviewing` → `owner_contacted` → `approved` → `installed` (or `declined`).
+  - name: Reports
+    description: BPAT's copy of BikeSpace reports of bike parking problems, synced from the BikeSpace API every hour.
+  - name: Racks
+    description: Existing bike racks, from the City of Toronto's open data and BPAT installs.
+  - name: Gaps
+    description: Where demand for bike parking (reports and requests) outstrips supply (racks), scored on a grid.
+  - name: Tiles
+    description: Vector tiles for the Gap Map, so the browser only downloads what's on screen.
+  - name: Auth
+    description: Google sign-in and sessions for the team.
+  - name: Users
+    description: Who on the team can sign in, and with which role.
+  - name: Site
+    description: Housekeeping for the bpat.ca website.
+  - name: Health
+    description: Is the API up?
+
+x-tagGroups:
+  - name: Content
+    tags: [Posts, Tags, Media, Team]
+  - name: Rack requests
+    tags: [Rack requests]
+  - name: Map data
+    tags: [Reports, Racks, Gaps, Tiles]
+  - name: Accounts
+    tags: [Auth, Users]
+  - name: Operations
+    tags: [Site, Health]
+
+paths:
+  # ---------------------------------------------------------------- Posts
+  /v1/posts:
+    get:
+      tags: [Posts]
+      operationId: listPosts
+      summary: List posts
+      description: Published posts, newest first. Team members can also list drafts and scheduled posts with `status`.
+      security: [{}, { session: [] }]
+      parameters:
+        - name: status
+          in: query
+          description: Anything other than `published` needs a session.
+          schema: { $ref: '#/components/schemas/PostStatus' }
+        - name: tag
+          in: query
+          description: Only posts with this tag slug.
+          schema: { type: string, example: advocacy }
+        - name: author
+          in: query
+          description: Only posts by this user.
+          schema: { type: string, format: uuid }
+        - name: slug
+          in: query
+          description: Find a post by its URL slug.
+          schema: { type: string, example: why-bloor-needs-more-racks }
+        - name: q
+          in: query
+          description: Search titles and summaries.
+          schema: { type: string }
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: A page of posts.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/PostSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Posts]
+      operationId: createPost
+      summary: Create a draft post
+      description: Writers and up. The post starts as a draft owned by you.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PostInput' }
+      responses:
+        '201':
+          description: The new draft.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Post' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/posts/{postId}:
+    parameters:
+      - $ref: '#/components/parameters/postId'
+    get:
+      tags: [Posts]
+      operationId: getPost
+      summary: Get a post
+      description: Public if the post is published. Drafts need a session.
+      security: [{}, { session: [] }]
+      responses:
+        '200':
+          description: The post, with its body as both editor JSON and rendered HTML.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Post' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Posts]
+      operationId: updatePost
+      summary: Edit a post
+      description: |
+        Writers can edit their own drafts. Editors can edit any post.
+        Send the `ETag` you got from the last read as `If-Match`, so two people editing at once can't overwrite each other.
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ifMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PostUpdate' }
+      responses:
+        '200':
+          description: The updated post.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Post' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+    delete:
+      tags: [Posts]
+      operationId: deletePost
+      summary: Delete a post
+      description: Editors and up. Deleting a published post also removes it from bpat.ca on the next site build.
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/posts/{postId}/publish:
+    parameters:
+      - $ref: '#/components/parameters/postId'
+    post:
+      tags: [Posts]
+      operationId: publishPost
+      summary: Publish or schedule a post
+      description: Editors and up. Publishes now, or at `publishAt`. Publishing starts a rebuild of bpat.ca, so the post goes live in about a minute.
+      security: [{ session: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                publishAt:
+                  type: string
+                  format: date-time
+                  description: Leave out to publish now.
+                  example: '2026-12-05T14:00:00Z'
+      responses:
+        '200':
+          description: The post, now `published` or `scheduled`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Post' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/posts/{postId}/unpublish:
+    parameters:
+      - $ref: '#/components/parameters/postId'
+    post:
+      tags: [Posts]
+      operationId: unpublishPost
+      summary: Unpublish a post
+      description: Editors and up. Moves the post back to draft and rebuilds bpat.ca without it.
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: The post, now a draft.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Post' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/posts/{postId}/revisions:
+    parameters:
+      - $ref: '#/components/parameters/postId'
+    get:
+      tags: [Posts]
+      operationId: listPostRevisions
+      summary: List a post's revisions
+      description: Every save creates a revision. Newest first.
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: A page of revisions.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Revision' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/posts/{postId}/revisions/{revisionId}/restore:
+    parameters:
+      - $ref: '#/components/parameters/postId'
+      - name: revisionId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Posts]
+      operationId: restorePostRevision
+      summary: Restore a revision
+      description: Copies an old revision's title and body back into the post. This creates a new revision, so it can be undone.
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: The post with the old content restored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Post' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/posts/{postId}/preview-links:
+    parameters:
+      - $ref: '#/components/parameters/postId'
+    post:
+      tags: [Posts]
+      operationId: createPostPreviewLink
+      summary: Make a preview link
+      description: A private link that shows a draft as it will look on bpat.ca, for sharing with someone who can't sign in. It expires after 7 days.
+      security: [{ session: [] }]
+      responses:
+        '201':
+          description: The link.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PreviewLink' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Tags
+  /v1/tags:
+    get:
+      tags: [Tags]
+      operationId: listTags
+      summary: List tags
+      security: [{}]
+      responses:
+        '200':
+          description: Every tag, with how many published posts use it.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Tag' }
+    post:
+      tags: [Tags]
+      operationId: createTag
+      summary: Create a tag
+      description: Editors and up.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TagInput' }
+      responses:
+        '201':
+          description: The new tag.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tag' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/tags/{tagId}:
+    parameters:
+      - name: tagId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Tags]
+      operationId: updateTag
+      summary: Rename a tag
+      description: Editors and up.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TagInput' }
+      responses:
+        '200':
+          description: The renamed tag.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tag' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Tags]
+      operationId: deleteTag
+      summary: Delete a tag
+      description: Editors and up. Removes the tag from every post that has it.
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Media
+  /v1/media:
+    get:
+      tags: [Media]
+      operationId: listMedia
+      summary: List uploads
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: A page of uploads, newest first.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Media' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Media]
+      operationId: uploadMedia
+      summary: Upload an image
+      description: Writers and up. JPEG, PNG, WebP or AVIF, up to 10 MB. Images are resized and converted to WebP for the site.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, alt]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                alt:
+                  type: string
+                  description: Describes the image for screen readers.
+                  example: Six bikes locked to one sign post outside a café on Bloor Street
+      responses:
+        '201':
+          description: The upload.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Media' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413':
+          description: The file is over 10 MB.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: Not a supported image type.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/media/{mediaId}:
+    parameters:
+      - name: mediaId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Media]
+      operationId: updateMedia
+      summary: Edit alt text
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alt]
+              properties:
+                alt: { type: string }
+      responses:
+        '200':
+          description: The updated upload.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Media' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Media]
+      operationId: deleteMedia
+      summary: Delete an upload
+      description: Editors and up. Fails with `409` while a post or team member still uses it.
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ---------------------------------------------------------------- Team
+  /v1/team-members:
+    get:
+      tags: [Team]
+      operationId: listTeamMembers
+      summary: List team members
+      description: In the order they appear on bpat.ca/team.
+      security: [{}]
+      responses:
+        '200':
+          description: Everyone on the team page.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/TeamMember' }
+    post:
+      tags: [Team]
+      operationId: createTeamMember
+      summary: Add a team member
+      description: Editors and up. New members are added at the end.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TeamMemberInput' }
+      responses:
+        '201':
+          description: The new team member.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamMember' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/team-members/order:
+    put:
+      tags: [Team]
+      operationId: reorderTeamMembers
+      summary: Reorder the team page
+      description: Editors and up. Send every team member's id in the new order.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  items: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Everyone, in the new order.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/TeamMember' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/team-members/{memberId}:
+    parameters:
+      - name: memberId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Team]
+      operationId: updateTeamMember
+      summary: Edit a team member
+      description: Editors and up.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TeamMemberUpdate' }
+      responses:
+        '200':
+          description: The updated team member.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamMember' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Team]
+      operationId: deleteTeamMember
+      summary: Remove a team member
+      description: Editors and up. Removes them from the team page only. It doesn't affect whether they can sign in.
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Rack requests
+  /v1/rack-requests:
+    post:
+      tags: [Rack requests]
+      operationId: createRackRequest
+      summary: Request a bike rack
+      description: |
+        Public. This is what the request form on bpat.ca sends.
+        Limited to 5 requests per hour per IP address, and needs a CAPTCHA token.
+      security: [{}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RackRequestInput' }
+      responses:
+        '201':
+          description: The request was received. The response leaves out team-only fields.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { $ref: '#/components/schemas/RackRequestStatus' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    get:
+      tags: [Rack requests]
+      operationId: listRackRequests
+      summary: List rack requests
+      description: Editors and up. Newest first.
+      security: [{ session: [] }]
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/RackRequestStatus' }
+        - name: assignee
+          in: query
+          description: A user id, or `me`.
+          schema: { type: string }
+        - $ref: '#/components/parameters/bbox'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: 'A page of requests. Send `Accept: application/geo+json` to get them as points for a map.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/RackRequest' }
+            application/geo+json:
+              schema: { $ref: '#/components/schemas/PointFeatureCollection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/rack-requests/{requestId}:
+    parameters:
+      - $ref: '#/components/parameters/requestId'
+    get:
+      tags: [Rack requests]
+      operationId: getRackRequest
+      summary: Get a rack request
+      description: Editors and up. Includes the full history of notes and status changes.
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: The request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RackRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Rack requests]
+      operationId: updateRackRequest
+      summary: Update a rack request
+      description: Editors and up. Change the status or who's handling it. Every change is added to the request's history.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RackRequestUpdate' }
+      responses:
+        '200':
+          description: The updated request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RackRequest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/rack-requests/{requestId}/notes:
+    parameters:
+      - $ref: '#/components/parameters/requestId'
+    post:
+      tags: [Rack requests]
+      operationId: addRackRequestNote
+      summary: Add a note
+      description: Editors and up. For logging outreach, like "Called the property manager, they'll ask the owner."
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body:
+                  type: string
+                  maxLength: 5000
+      responses:
+        '201':
+          description: The note.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RackRequestEvent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Reports
+  /v1/reports:
+    get:
+      tags: [Reports]
+      operationId: listReports
+      summary: List reports
+      description: Public. BikeSpace reports of bike parking problems, newest first.
+      security: [{}]
+      parameters:
+        - $ref: '#/components/parameters/bbox'
+        - name: issue
+          in: query
+          description: Only reports that include this issue. Repeat to match any of several.
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/Issue' }
+          style: form
+          explode: true
+        - name: since
+          in: query
+          description: Only reports made after this time.
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: A page of reports, as JSON or GeoJSON.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Report' }
+            application/geo+json:
+              schema: { $ref: '#/components/schemas/PointFeatureCollection' }
+
+  /v1/reports/{reportId}:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        description: The report's BikeSpace id.
+        schema: { type: integer, example: 1673 }
+    get:
+      tags: [Reports]
+      operationId: getReport
+      summary: Get a report
+      security: [{}]
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/reports/sync:
+    get:
+      tags: [Reports]
+      operationId: getReportSync
+      summary: Check the BikeSpace sync
+      description: Editors and up. When the last sync ran and how it went.
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Sync status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SyncStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Reports]
+      operationId: startReportSync
+      summary: Sync now
+      description: Admins only. Starts a sync from BikeSpace instead of waiting for the hourly one.
+      security: [{ session: [] }]
+      responses:
+        '202':
+          description: The sync has started.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SyncStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: A sync is already running.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  # ---------------------------------------------------------------- Racks
+  /v1/racks:
+    get:
+      tags: [Racks]
+      operationId: listRacks
+      summary: List racks
+      description: Public. Existing bike racks in an area.
+      security: [{}]
+      parameters:
+        - $ref: '#/components/parameters/bbox'
+        - name: type
+          in: query
+          schema: { $ref: '#/components/schemas/RackType' }
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: A page of racks, as JSON or GeoJSON.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Rack' }
+            application/geo+json:
+              schema: { $ref: '#/components/schemas/PointFeatureCollection' }
+
+  /v1/racks/{rackId}:
+    parameters:
+      - name: rackId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Racks]
+      operationId: getRack
+      summary: Get a rack
+      security: [{}]
+      responses:
+        '200':
+          description: The rack.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Rack' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Gaps
+  /v1/gaps:
+    get:
+      tags: [Gaps]
+      operationId: listGaps
+      summary: Find gaps
+      description: |
+        Public. Splits the area into a hexagon grid and scores each cell from 0 to 100:
+        high when there are many reports and requests but few rack spaces. Recalculated after every sync.
+      security: [{}]
+      parameters:
+        - $ref: '#/components/parameters/bbox'
+        - name: cellSize
+          in: query
+          description: Hexagon size in metres.
+          schema: { type: integer, enum: [250, 500, 1000], default: 500 }
+        - name: minScore
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 100, default: 50 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        '200':
+          description: Hexagons as GeoJSON, worst first.
+          content:
+            application/geo+json:
+              schema: { $ref: '#/components/schemas/GapCollection' }
+
+  /v1/gaps/{cellId}:
+    parameters:
+      - name: cellId
+        in: path
+        required: true
+        schema: { type: string, example: 8a2b9c1d2e3ffff }
+    get:
+      tags: [Gaps]
+      operationId: getGap
+      summary: Get a gap
+      description: One hexagon, with the reports, requests, and racks inside it.
+      security: [{}]
+      responses:
+        '200':
+          description: The hexagon and what's in it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GapDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Tiles
+  /v1/tiles/{layer}/{z}/{x}/{y}.mvt:
+    get:
+      tags: [Tiles]
+      operationId: getTile
+      summary: Get a map tile
+      description: Public. Mapbox Vector Tiles for MapLibre. Cached for an hour, and cleared after every sync.
+      security: [{}]
+      parameters:
+        - name: layer
+          in: path
+          required: true
+          schema: { type: string, enum: [reports, racks, gaps] }
+        - name: z
+          in: path
+          required: true
+          schema: { type: integer, minimum: 8, maximum: 18, example: 14 }
+        - name: x
+          in: path
+          required: true
+          schema: { type: integer, example: 4578 }
+        - name: y
+          in: path
+          required: true
+          schema: { type: integer, example: 5980 }
+      responses:
+        '200':
+          description: The tile.
+          headers:
+            Cache-Control:
+              schema: { type: string, example: 'public, max-age=3600' }
+          content:
+            application/vnd.mapbox-vector-tile:
+              schema: { type: string, format: binary }
+        '204': { description: Nothing in this tile. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  # ---------------------------------------------------------------- Auth
+  /v1/auth/google:
+    get:
+      tags: [Auth]
+      operationId: startGoogleSignIn
+      summary: Sign in with Google
+      description: Sends the browser to Google's sign-in page.
+      security: [{}]
+      parameters:
+        - name: returnTo
+          in: query
+          description: Where in the admin app to go after signing in.
+          schema: { type: string, example: /posts }
+      responses:
+        '302':
+          description: Redirect to Google.
+          headers:
+            Location: { schema: { type: string, format: uri } }
+
+  /v1/auth/google/callback:
+    get:
+      tags: [Auth]
+      operationId: finishGoogleSignIn
+      summary: Google sign-in callback
+      description: Google sends the browser here. If the email is on the team list, this starts a session and redirects to the admin app.
+      security: [{}]
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema: { type: string }
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '302':
+          description: Signed in. Redirect to the admin app.
+          headers:
+            Set-Cookie:
+              description: The session cookie.
+              schema: { type: string, example: 'bpat_session=...; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000' }
+            Location: { schema: { type: string, format: uri } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403':
+          description: That Google account isn't on the team list.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: signOut
+      summary: Sign out
+      description: Ends this session and clears the cookie.
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Signed out. }
+
+  /v1/auth/me:
+    get:
+      tags: [Auth]
+      operationId: getCurrentUser
+      summary: Who am I?
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: The signed-in user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ---------------------------------------------------------------- Users
+  /v1/users:
+    get:
+      tags: [Users]
+      operationId: listUsers
+      summary: List users
+      description: Admins only. Everyone who can sign in.
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Every user.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Users]
+      operationId: createUser
+      summary: Let someone sign in
+      description: Admins only. Adds a Google email to the team list with a role.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserInput' }
+      responses:
+        '201':
+          description: The new user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/userId'
+    patch:
+      tags: [Users]
+      operationId: updateUser
+      summary: Change a user's role or name
+      description: Admins only.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                role: { $ref: '#/components/schemas/Role' }
+      responses:
+        '200':
+          description: The updated user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: That would leave the team with no admins.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [Users]
+      operationId: deleteUser
+      summary: Remove a user
+      description: Admins only. They're signed out everywhere and can't sign in again. Their posts stay.
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: You can't remove yourself or the last admin.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/users/{userId}/sessions:
+    parameters:
+      - $ref: '#/components/parameters/userId'
+    delete:
+      tags: [Users]
+      operationId: deleteUserSessions
+      summary: Sign a user out everywhere
+      description: Admins only, or the user themselves. Ends every session, for example after a lost laptop.
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Signed out everywhere. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Site
+  /v1/site/rebuild:
+    post:
+      tags: [Site]
+      operationId: rebuildSite
+      summary: Rebuild bpat.ca
+      description: Editors and up. Publishing already does this. Use it if the site looks out of date.
+      security: [{ session: [] }]
+      responses:
+        '202':
+          description: A Netlify build has been queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  buildId: { type: string, example: 6750a1f2c3d4e5f6a7b8c9d0 }
+                  status: { type: string, enum: [queued] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # ---------------------------------------------------------------- Health
+  /v1/health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Health check
+      security: [{}]
+      responses:
+        '200':
+          description: The API and its database are up.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [ok] }
+                  version: { type: string, example: 0.1.0 }
+                  time: { type: string, format: date-time }
+        '503':
+          description: The API is up but can't reach the database.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: bpat_session
+      description: Set by signing in with Google. HttpOnly, so scripts can't read it.
+
+  parameters:
+    limit:
+      name: limit
+      in: query
+      description: How many items to return.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    cursor:
+      name: cursor
+      in: query
+      description: The `nextCursor` from the previous page.
+      schema: { type: string }
+    bbox:
+      name: bbox
+      in: query
+      description: 'Only items inside this box: `minLng,minLat,maxLng,maxLat`.'
+      schema: { type: string, example: '-79.42,43.65,-79.38,43.67' }
+    postId:
+      name: postId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    requestId:
+      name: requestId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    userId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ifMatch:
+      name: If-Match
+      in: header
+      description: The `ETag` from your last read. Required when editing.
+      required: true
+      schema: { type: string, example: '"rev-42"' }
+
+  headers:
+    ETag:
+      description: Changes on every save. Send it back as `If-Match` when editing.
+      schema: { type: string, example: '"rev-42"' }
+
+  responses:
+    BadRequest:
+      description: Something in the request is missing or invalid.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error:
+              code: invalid_request
+              message: title is required
+              fields: { title: Required }
+    Unauthorized:
+      description: You need to sign in.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { code: unauthorized, message: Sign in to do this. } }
+    Forbidden:
+      description: You're signed in, but your role can't do this.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { code: forbidden, message: Only editors can publish posts. } }
+    NotFound:
+      description: Nothing with that id.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { code: not_found, message: Post not found. } }
+    Conflict:
+      description: This clashes with something that already exists.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { code: conflict, message: A post with that slug already exists. } }
+    PreconditionFailed:
+      description: Someone else saved since you last loaded it. Reload, then try again.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { code: edit_conflict, message: This post changed since you opened it. } }
+    TooManyRequests:
+      description: Slow down.
+      headers:
+        Retry-After:
+          description: Seconds to wait.
+          schema: { type: integer, example: 3600 }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { code: rate_limited, message: Too many requests. Try again later. } }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: not_found }
+            message: { type: string, example: Post not found. }
+            fields:
+              type: object
+              description: For validation errors, what's wrong with each field.
+              additionalProperties: { type: string }
+
+    Page:
+      type: object
+      properties:
+        nextCursor:
+          type: [string, 'null']
+          description: Pass as `cursor` to get the next page. `null` on the last page.
+          example: eyJpZCI6IjQyIn0
+
+    LatLng:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat: { type: number, minimum: -90, maximum: 90, example: 43.6655 }
+        lng: { type: number, minimum: -180, maximum: 180, example: -79.4035 }
+
+    UserSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Jane Doe }
+
+    Role:
+      type: string
+      enum: [writer, editor, admin]
+
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email, example: jane@example.com }
+        name: { type: string, example: Jane Doe }
+        role: { $ref: '#/components/schemas/Role' }
+        createdAt: { type: string, format: date-time }
+        lastSignInAt: { type: [string, 'null'], format: date-time }
+
+    UserInput:
+      type: object
+      required: [email, role]
+      properties:
+        email: { type: string, format: email, example: jane@example.com }
+        name: { type: string, example: Jane Doe }
+        role: { $ref: '#/components/schemas/Role' }
+
+    PostStatus:
+      type: string
+      enum: [draft, scheduled, published]
+
+    PostSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string, example: why-bloor-needs-more-racks }
+        title: { type: string, example: Why Bloor Street needs more bike racks }
+        summary: { type: string, example: We counted bikes locked to anything but a rack along Bloor Street West. Here's what we found. }
+        status: { $ref: '#/components/schemas/PostStatus' }
+        publishedAt: { type: [string, 'null'], format: date-time }
+        author: { $ref: '#/components/schemas/UserSummary' }
+        tags:
+          type: array
+          items: { type: string }
+          example: [advocacy, bloor]
+        coverImage:
+          oneOf:
+            - $ref: '#/components/schemas/Media'
+            - type: 'null'
+        readingMinutes: { type: integer, example: 4 }
+
+    Post:
+      allOf:
+        - $ref: '#/components/schemas/PostSummary'
+        - type: object
+          properties:
+            body:
+              type: object
+              description: The post as TipTap editor JSON. This is what the admin app edits.
+              example: { type: doc, content: [{ type: paragraph, content: [{ type: text, text: On a Saturday in October... }] }] }
+            bodyHtml:
+              type: string
+              description: The same post rendered to HTML, for bpat.ca.
+              example: <p>On a Saturday in October...</p>
+            seo:
+              type: object
+              properties:
+                title: { type: string }
+                description: { type: string, maxLength: 160 }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+
+    PostInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, maxLength: 140 }
+        slug:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          description: Made from the title if left out.
+        summary: { type: string, maxLength: 300 }
+        body: { type: object, description: TipTap editor JSON. }
+        tags:
+          type: array
+          items: { type: string }
+        coverImageId: { type: [string, 'null'], format: uuid }
+        seo:
+          type: object
+          properties:
+            title: { type: string }
+            description: { type: string, maxLength: 160 }
+
+    PostUpdate:
+      description: Any fields from creating a post. Changing the slug of a published post keeps the old URL working with a redirect.
+      allOf:
+        - $ref: '#/components/schemas/PostInput'
+        - type: object
+          required: []
+
+    Revision:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        author: { $ref: '#/components/schemas/UserSummary' }
+        createdAt: { type: string, format: date-time }
+
+    PreviewLink:
+      type: object
+      properties:
+        url: { type: string, format: uri, example: 'https://bpat.ca/blogs/preview?token=pv_8f2c...' }
+        expiresAt: { type: string, format: date-time }
+
+    Tag:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string, example: advocacy }
+        name: { type: string, example: Advocacy }
+        postCount: { type: integer, example: 7 }
+
+    TagInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, example: Advocacy }
+        slug: { type: string, example: advocacy }
+
+    Media:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string, format: uri, example: 'https://bpat.ca/media/2026/11/bloor-racks.webp' }
+        alt: { type: string, example: Six bikes locked to one sign post outside a café on Bloor Street }
+        width: { type: integer, example: 1600 }
+        height: { type: integer, example: 1067 }
+        contentType: { type: string, example: image/webp }
+        sizeBytes: { type: integer, example: 184320 }
+        createdAt: { type: string, format: date-time }
+
+    TeamMember:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Jane Doe }
+        title: { type: string, example: Outreach lead }
+        bio: { type: string, example: Jane talks to property owners about adding racks. }
+        headshot:
+          oneOf:
+            - $ref: '#/components/schemas/Media'
+            - type: 'null'
+        links:
+          type: object
+          properties:
+            website: { type: string, format: uri }
+            linkedin: { type: string, format: uri }
+            instagram: { type: string, format: uri }
+        order: { type: integer, example: 3 }
+
+    TeamMemberInput:
+      type: object
+      required: [name, title]
+      properties:
+        name: { type: string }
+        title: { type: string }
+        bio: { type: string, maxLength: 600 }
+        headshotId: { type: [string, 'null'], format: uuid }
+        links:
+          type: object
+          properties:
+            website: { type: string, format: uri }
+            linkedin: { type: string, format: uri }
+            instagram: { type: string, format: uri }
+
+    TeamMemberUpdate:
+      description: Any fields from adding a team member.
+      allOf:
+        - $ref: '#/components/schemas/TeamMemberInput'
+        - type: object
+          required: []
+
+    RackRequestStatus:
+      type: string
+      enum: [new, reviewing, owner_contacted, approved, installed, declined]
+
+    RackRequestInput:
+      type: object
+      required: [location, requesterType, email, captchaToken]
+      properties:
+        location: { $ref: '#/components/schemas/LatLng' }
+        address: { type: string, example: 410 Bloor St W, Toronto }
+        requesterType:
+          type: string
+          enum: [resident, business, property_owner, councillor_office, other]
+        name: { type: string, example: Jane Doe }
+        email:
+          type: string
+          format: email
+          description: Only the team sees this. We use it to follow up.
+          example: jane@example.com
+        spacesWanted: { type: integer, minimum: 1, maximum: 100, example: 6 }
+        details: { type: string, maxLength: 2000, example: The café has no racks and bikes end up on the patio railing. }
+        captchaToken: { type: string, description: From the CAPTCHA widget on the form. }
+
+    RackRequest:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/RackRequestStatus' }
+        location: { $ref: '#/components/schemas/LatLng' }
+        address: { type: string, example: 410 Bloor St W, Toronto }
+        ward: { type: string, example: University-Rosedale }
+        requesterType:
+          type: string
+          enum: [resident, business, property_owner, councillor_office, other]
+        name: { type: string, example: Jane Doe }
+        email: { type: string, format: email, example: jane@example.com }
+        spacesWanted: { type: integer, example: 6 }
+        details: { type: string }
+        assignee:
+          oneOf:
+            - $ref: '#/components/schemas/UserSummary'
+            - type: 'null'
+        history:
+          type: array
+          description: Notes and status changes, oldest first.
+          items: { $ref: '#/components/schemas/RackRequestEvent' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    RackRequestUpdate:
+      type: object
+      properties:
+        status: { $ref: '#/components/schemas/RackRequestStatus' }
+        assigneeId: { type: [string, 'null'], format: uuid }
+
+    RackRequestEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [note, status_change, assignment] }
+        body: { type: string, example: Called the property manager. They'll ask the owner and get back to us. }
+        fromStatus: { $ref: '#/components/schemas/RackRequestStatus' }
+        toStatus: { $ref: '#/components/schemas/RackRequestStatus' }
+        author: { $ref: '#/components/schemas/UserSummary' }
+        createdAt: { type: string, format: date-time }
+
+    Issue:
+      type: string
+      enum: [not_provided, full, damaged, abandoned, other]
+
+    Report:
+      type: object
+      properties:
+        id: { type: integer, description: The BikeSpace id., example: 1673 }
+        location: { $ref: '#/components/schemas/LatLng' }
+        issues:
+          type: array
+          items: { $ref: '#/components/schemas/Issue' }
+          example: [not_provided, full]
+        parkingDuration:
+          type: string
+          enum: [minutes, hours, overnight, multiday]
+        parkingTime: { type: string, format: date-time }
+        comments: { type: string, example: Racks always full by 9am. }
+        source: { type: string, enum: [bikespace] }
+
+    SyncStatus:
+      type: object
+      properties:
+        status: { type: string, enum: [idle, running, failed] }
+        lastStartedAt: { type: [string, 'null'], format: date-time }
+        lastFinishedAt: { type: [string, 'null'], format: date-time }
+        reportsAdded: { type: integer, example: 12 }
+        reportsUpdated: { type: integer, example: 1 }
+        error: { type: [string, 'null'], example: null }
+
+    RackType:
+      type: string
+      enum: [ring_and_post, multi_bike, bike_corral, bike_station, other]
+
+    Rack:
+      type: object
+      properties:
+        id: { type: string, example: city-48213 }
+        location: { $ref: '#/components/schemas/LatLng' }
+        type: { $ref: '#/components/schemas/RackType' }
+        capacity: { type: integer, example: 2 }
+        source: { type: string, enum: [city_of_toronto, bpat] }
+        installedAt: { type: [string, 'null'], format: date }
+
+    PointFeatureCollection:
+      type: object
+      description: GeoJSON points. Each feature's `properties` match the JSON version of the item.
+      properties:
+        type: { type: string, enum: [FeatureCollection] }
+        features:
+          type: array
+          items:
+            type: object
+            properties:
+              type: { type: string, enum: [Feature] }
+              id: { type: [string, integer] }
+              geometry:
+                type: object
+                properties:
+                  type: { type: string, enum: [Point] }
+                  coordinates:
+                    type: array
+                    description: '[lng, lat]'
+                    items: { type: number }
+                    minItems: 2
+                    maxItems: 2
+                    example: [-79.4035, 43.6655]
+              properties: { type: object }
+        nextCursor: { type: [string, 'null'] }
+
+    GapProperties:
+      type: object
+      properties:
+        cellId: { type: string, example: 8a2b9c1d2e3ffff }
+        score: { type: integer, minimum: 0, maximum: 100, example: 87 }
+        reports: { type: integer, description: BikeSpace reports in the cell., example: 23 }
+        requests: { type: integer, description: Open rack requests in the cell., example: 2 }
+        rackSpaces: { type: integer, description: Total capacity of existing racks., example: 4 }
+        topIssue: { $ref: '#/components/schemas/Issue' }
+
+    GapCollection:
+      type: object
+      properties:
+        type: { type: string, enum: [FeatureCollection] }
+        features:
+          type: array
+          items:
+            type: object
+            properties:
+              type: { type: string, enum: [Feature] }
+              id: { type: string }
+              geometry:
+                type: object
+                properties:
+                  type: { type: string, enum: [Polygon] }
+                  coordinates:
+                    type: array
+                    items:
+                      type: array
+                      items:
+                        type: array
+                        items: { type: number }
+              properties: { $ref: '#/components/schemas/GapProperties' }
+
+    GapDetail:
+      type: object
+      properties:
+        cell: { $ref: '#/components/schemas/GapProperties' }
+        reports:
+          type: array
+          items: { $ref: '#/components/schemas/Report' }
+        requests:
+          type: array
+          description: Open requests in the cell, without contact details.
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              status: { $ref: '#/components/schemas/RackRequestStatus' }
+              location: { $ref: '#/components/schemas/LatLng' }
+        racks:
+          type: array
+          items: { $ref: '#/components/schemas/Rack' }

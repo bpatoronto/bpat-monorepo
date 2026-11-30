@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",
+    "@scalar/api-reference-react": "0.9.90",
     "@tailwindcss/vite": "^4.3.0",
     "framer-motion": "^12.42.2",
     "leaflet": "^1.9.4",
