@@ -17,7 +17,9 @@ function ScrollManager() {
 
   useEffect(() => {
     if (hash) {
-      document.querySelector(hash)?.scrollIntoView({ behavior: 'smooth' })
+      // getElementById, not querySelector: hashes like the API docs' "#tag/posts" aren't valid
+      // CSS selectors, and querySelector would throw and blank the whole page.
+      document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' })
     } else {
       window.scrollTo(0, 0)
     }
