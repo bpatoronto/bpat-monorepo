@@ -40,9 +40,6 @@ export default function ApiDocsPage() {
             <Nav solid />
             {/* The top padding clears the fixed nav, and the variable keeps Scalar's sticky sidebar below it. */}
             <main className="bg-paper pt-16 [--scalar-custom-header-height:4rem] md:pt-[4.5rem] md:[--scalar-custom-header-height:4.5rem]">
-                <p className="bg-pine-950 px-4 py-3 text-center text-sm text-white md:text-base">
-                    <strong className="font-semibold">Draft.</strong> These are the endpoints we're planning. None of them are live yet, and they'll change.
-                </p>
                 <ApiReferenceReact
                     configuration={{
                         content: draftSpec,
