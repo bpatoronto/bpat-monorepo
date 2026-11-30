@@ -11,6 +11,20 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+
+# Python apps
+.venv
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# WhatsApp agent state: job worktrees, transcripts, the "database"
+apps/whatsapp-agent/var/
+
+# Claude Code's agent worktrees
+.claude/worktrees/
 
 # Lighthouse reports
 *.report.html

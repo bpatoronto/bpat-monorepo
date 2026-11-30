@@ -1,0 +1,6 @@
+# The website lives in apps/web since the repo became a monorepo.
+# This file overrides the build settings in the Netlify UI.
+[build]
+  base = "apps/web"
+  command = "npm run build"
+  publish = "dist"
