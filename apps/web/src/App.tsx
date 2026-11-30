@@ -7,6 +7,7 @@ import HomePage from './pages/HomePage'
 const MapPage = lazy(() => import('./pages/MapPage'))
 const TeamPage = lazy(() => import('./pages/TeamPage'))
 const FollowPage = lazy(() => import('./pages/FollowPage'))
+const ApiDocsPage = lazy(() => import('./pages/ApiDocsPage'))
 
 /** Honour hash anchors on navigation; otherwise reset scroll per page. */
 function ScrollManager() {
@@ -34,6 +35,7 @@ export default function App() {
           <Route path="/team" element={<TeamPage />} />
           <Route path="/experiment" element={<Navigate to="/" replace />} />
           <Route path="/follow" element={<FollowPage />} />
+          <Route path="/api-docs" element={<ApiDocsPage />} />
         </Routes>
       </Suspense>
     </BrowserRouter>

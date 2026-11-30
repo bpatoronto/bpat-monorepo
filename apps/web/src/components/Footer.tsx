@@ -21,6 +21,7 @@ export default function Footer() {
             <Link to="/#approach" className="hover:text-white">How it works</Link>
             <Link to="/team" className="hover:text-white">Team</Link>
             <Link to="/map" className="hover:text-white">Parking map</Link>
+            <Link to="/api-docs" className="hover:text-white">API</Link>
           </nav>
           <div className="flex flex-col gap-2.5 text-white/80">
             <div className="flex gap-5">
