@@ -7,7 +7,7 @@ Monorepo for the Bike Parking Alliance of Toronto. BPAT maps where Toronto is mi
 | [`apps/web`](apps/web/README.md) | The public website at [bpat.ca](https://bpat.ca) | React, TypeScript, Vite, Tailwind |
 | [`apps/whatsapp-agent`](apps/whatsapp-agent/README.md) | A WhatsApp bot that takes tasks and opens pull requests on this repo | Perl, on purpose |
 
-Each app has its own README, dependencies, and commands. There's no shared tooling at the root yet.
+Each app has its own README, dependencies, and commands. There's no shared tooling at the root yet. Engineering decisions, and the rules coding agents follow, are in [`AGENTS.md`](AGENTS.md).
 
 ## Quick start
 
