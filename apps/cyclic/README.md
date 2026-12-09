@@ -72,6 +72,25 @@ echo '<body style="margin:0"><img src="logo-square.svg" width="640" style="displ
 rm render.html
 ```
 
+### Liquid Glass icon
+
+`assets/Cyclic.icon` is a newer version of the logo for Apple's [Icon Composer](https://developer.apple.com/icon-composer/): one glass loop cut into three swoops, with hairline spokes laced like a bike wheel. Icon Composer adds the glass, and the icon adapts to Default, Dark, Clear and Tinted modes. `assets/logo-glass.png` (1024×1024) and `assets/whatsapp-profile-glass.png` (640×640, the round watchOS version) are exports of it.
+
+`assets/make_icon.py` builds `Cyclic.icon`. To change the design, edit the numbers at the top, rebuild it, then export the PNGs with Icon Composer's `ictool`:
+
+```sh
+cd assets
+pip install shapely
+python3 make_icon.py
+ICTOOL="/Applications/Icon Composer.app/Contents/Executables/ictool"
+"$ICTOOL" Cyclic.icon --export-image --output-file logo-glass.png \
+  --platform macOS --rendition Default --width 1024 --height 1024 --scale 1
+"$ICTOOL" Cyclic.icon --export-image --output-file whatsapp-profile-glass.png \
+  --platform watchOS --rendition Default --width 640 --height 640 --scale 1
+```
+
+The watchOS export has transparent corners. The committed copy fills them with the background pine, but WhatsApp crops to a circle, so either works.
+
 ## Talking to it
 
 - Any message is a task: a website change, or a new tool or service. Questions and vague requests get a text reply and no PR.
@@ -157,7 +176,7 @@ Each one is tagged `CRIME #n` in `agent.pl`.
 apps/cyclic/
 |-- agent.pl          # all of it
 |-- .env.example      # copy to .env
-|-- assets/           # logo.svg, the WhatsApp profile photo, and make_logo.py that draws them
+|-- assets/           # the logo and WhatsApp profile photo, in SVG and Liquid Glass (Cyclic.icon), and the scripts that draw them
 `-- var/              # gitignored, created on first run
     |-- jobs.tsv      # the "database"
     |-- next_id       # job counter
