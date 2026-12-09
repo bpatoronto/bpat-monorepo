@@ -5,7 +5,7 @@ Monorepo for the Bike Parking Alliance of Toronto. BPAT maps where Toronto is mi
 | Folder | What it is | Stack |
 | --- | --- | --- |
 | [`apps/web`](apps/web/README.md) | The public website at [bpat.ca](https://bpat.ca) | React, TypeScript, Vite, Tailwind |
-| [`apps/whatsapp-agent`](apps/whatsapp-agent/README.md) | A WhatsApp bot that takes tasks and opens pull requests on this repo | Perl, on purpose |
+| [`apps/cyclic`](apps/cyclic/README.md) | Cyclic, a coding agent you text on WhatsApp. It takes tasks and opens pull requests on this repo | Perl, on purpose |
 
 Each app has its own README, dependencies, and commands. There's no shared tooling at the root yet. Engineering decisions, and the rules coding agents follow, are in [`AGENTS.md`](AGENTS.md).
 
@@ -26,9 +26,9 @@ npm run dev
 
 Put it in `apps/<name>/` with its own README and tests, add a CI job for it in `.github/workflows/ci.yml`, and add a row to the table above.
 
-Default stacks, which are also the ones the WhatsApp agent can check:
+Default stacks, which are also the ones Cyclic can check:
 
 - **Python** for GIS and data work (geopandas, shapely, pyproj), with dependencies in `requirements.txt` and tests run by pytest.
 - **TypeScript on Node 22** for HTTP services, with `lint`, `test`, and `build` scripts in `package.json`.
 
-You can also text the WhatsApp agent and have it scaffold a new app for you.
+You can also text Cyclic and have it scaffold a new app for you.

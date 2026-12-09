@@ -42,12 +42,12 @@ jobs:
       - name: Build
         run: npm run build
 
-  whatsapp-agent:
-    name: WhatsApp agent - perl syntax check
+  cyclic:
+    name: Cyclic (WhatsApp agent) - perl syntax check
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: apps/whatsapp-agent
+        working-directory: apps/cyclic
 
     steps:
       - name: Checkout

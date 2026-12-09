@@ -1,11 +1,13 @@
-# bpat-agent
+<img src="assets/logo.svg" width="96" alt="Cyclic logo: a pine-green app tile with a swirl that sweeps from dark to white">
 
-A software engineer that lives in WhatsApp. Text it a change to the website ("add Jane Doe to the team page as outreach lead") or a new project ("make a Python tool that turns BikeSpace reports into a GeoJSON heatmap grid"). It:
+# Cyclic
+
+Cyclic is a software engineer that lives in WhatsApp. Text it a change to the website ("add Jane Doe to the team page as outreach lead") or a new project ("make a Python tool that turns BikeSpace reports into a GeoJSON heatmap grid"). It:
 
 1. checks out a fresh git worktree of this repo from `BASE_BRANCH`,
 2. lets Claude read, search, and edit the code, or create a new app in `apps/<name>/`,
 3. installs dependencies and runs the checks for every app it touched,
-4. commits, pushes an `agent/<id>-<slug>` branch, and opens a pull request with `gh`,
+4. commits, pushes a `cyclic/<id>-<slug>` branch, and opens a pull request with `gh`,
 5. texts you the PR link.
 
 A person still reviews and merges every PR. The agent never pushes to `main`.
@@ -24,14 +26,14 @@ A person still reviews and merges every PR. The agent never pushes to `main`.
 ## Try it without WhatsApp
 
 ```sh
-cd apps/whatsapp-agent
+cd apps/cyclic
 cp .env.example .env        # set ANTHROPIC_API_KEY, and BASE_BRANCH if needed (see below)
 perl agent.pl --cli --dry-run "Change the footer email to hello@bpat.ca"
 ```
 
 `--cli` prints the WhatsApp messages to your terminal instead of sending them. `--dry-run` stops after the commit and leaves the worktree in `var/worktrees/` so you can look at it. Drop `--dry-run` to push the branch and open a real PR.
 
-**`BASE_BRANCH` must have the monorepo layout.** The agent works from `origin/<BASE_BRANCH>` and expects `apps/web` to exist. Until the move into `apps/web` is merged to `main`, set `BASE_BRANCH` to a pushed branch that has it.
+**`BASE_BRANCH` must have the monorepo layout.** The agent works from `origin/<BASE_BRANCH>` and expects `apps/web` to exist. `main` has it.
 
 ## Hook it up to WhatsApp
 
@@ -53,6 +55,22 @@ perl agent.pl --cli --dry-run "Change the footer email to hello@bpat.ca"
 6. Text the test number.
 
 The temporary access token lasts 24 hours. For anything longer, create a system user token.
+
+## Logo
+
+- `assets/logo.svg` is the app icon.
+- `assets/whatsapp-profile.png` (640×640) is the WhatsApp profile photo. Set it on the phone number's profile in WhatsApp Manager. WhatsApp crops it to a circle, and the swirl fits inside.
+
+The swirl is drawn by `assets/make_logo.py`. To change it, edit the numbers at the top, then regenerate both files:
+
+```sh
+cd assets
+python3 make_logo.py
+echo '<body style="margin:0"><img src="logo-square.svg" width="640" style="display:block">' > render.html
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --hide-scrollbars \
+  --window-size=640,640 --screenshot="$PWD/whatsapp-profile.png" "file://$PWD/render.html"
+rm render.html
+```
 
 ## Talking to it
 
@@ -136,9 +154,10 @@ Each one is tagged `CRIME #n` in `agent.pl`.
 ## Files
 
 ```text
-apps/whatsapp-agent/
+apps/cyclic/
 |-- agent.pl          # all of it
 |-- .env.example      # copy to .env
+|-- assets/           # logo.svg, the WhatsApp profile photo, and make_logo.py that draws them
 `-- var/              # gitignored, created on first run
     |-- jobs.tsv      # the "database"
     |-- next_id       # job counter

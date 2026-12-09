@@ -1,7 +1,7 @@
 #!/usr/bin/env perl
 #
-#  bpat-agent: a software engineer that lives in WhatsApp
-#  =======================================================
+#  Cyclic: a software engineer that lives in WhatsApp
+#  ==================================================
 #
 #  Text it a task ("add Jane to the team page"). It checks out a fresh git
 #  worktree, lets Claude read and edit the repo, runs lint + build, pushes a
@@ -367,7 +367,7 @@ sub number_allowed {
 
 sub help_text {
     return join "\n",
-        "Hi, I'm bpat-agent. Text me a task and I'll open a pull request on the BPAT repo.",
+        "Hi, I'm Cyclic. Text me a task and I'll open a pull request on the BPAT repo.",
         'I can change the website or build new things, like GIS tools and small services.',
         '',
         'e.g.',
@@ -402,7 +402,7 @@ sub wa_send {
     return $res->{success};
 }
 
-sub http { HTTP::Tiny->new(timeout => 900, verify_SSL => 1, agent => 'bpat-whatsapp-agent/0.0.1 ') }
+sub http { HTTP::Tiny->new(timeout => 900, verify_SSL => 1, agent => 'cyclic/0.0.1 ') }
 
 # --------------------------------------------------------------------------
 #  CRIME #4: the "database" is a TSV file that several processes append to.
@@ -490,7 +490,7 @@ sub do_job {
     (my $slug = lc $job->{task}) =~ s/[^a-z0-9]+/-/g;
     $slug =~ s/^-+|-+$//g;
     $slug =~ s/^(.{1,40})-.*$/$1/ if length $slug > 40;    # cut at a word break
-    $job->{branch} = "agent/$id-" . (substr($slug, 0, 40) || 'task');
+    $job->{branch} = "cyclic/$id-" . (substr($slug, 0, 40) || 'task');
     $job->{wt}     = "$VAR/worktrees/job-$id";
     # Job ids restart if someone wipes var/, so never trust them to be unique.
     if (branch_exists($job->{branch}) || -e $job->{wt}) {
@@ -524,7 +524,7 @@ sub do_job {
 
     run_cmd({}, 'git', '-C', $job->{wt}, 'add', '-A', '--', '.', @JUNK_PATHSPECS);
     ($code, $out) = run_cmd({}, 'git', '-C', $job->{wt}, 'commit', '--quiet', '-m', $sub->{title},
-                            '-m', "$sub->{summary}\n\nWritten by bpat-agent (WhatsApp job #$id).");
+                            '-m', "$sub->{summary}\n\nWritten by Cyclic (WhatsApp job #$id).");
     die "git commit failed:\n$out" if $code;
 
     my $verdict = $checks->{ok} ? 'Checks pass.' : 'Checks FAIL, so this is a draft.';
@@ -540,7 +540,7 @@ sub do_job {
     $job->{pushed} = 1;
 
     my $body = "$sub->{summary}\n\n---\n"
-             . "Opened by bpat-agent from WhatsApp (job #$id). $verdict\n\n"
+             . "Opened by Cyclic from WhatsApp (job #$id). $verdict\n\n"
              . "Original request:\n\n" . join("\n", map { "> $_" } split /\n/, $job->{task}) . "\n";
     $body .= "\n<details><summary>Check output</summary>\n\n```\n$checks->{report}\n```\n</details>\n" unless $checks->{ok};
 
@@ -583,14 +583,15 @@ sub cleanup_job {
 
 sub system_prompt {
     return <<"PROMPT";
-You are bpat-agent, a software engineer for BPAT, the Bike Parking Alliance of Toronto. BPAT maps where Toronto is missing bike parking, makes the case to property owners, and helps get racks in the ground. Team members send you tasks over WhatsApp: changes to the website, and new projects such as GIS tools, data scripts, and small services. You work in a fresh git worktree of the BPAT monorepo, checked out from the $CFG{BASE_BRANCH} branch. Your work ships as a pull request that a person reviews before it merges.
+You are Cyclic, a software engineer for BPAT, the Bike Parking Alliance of Toronto. BPAT maps where Toronto is missing bike parking, makes the case to property owners, and helps get racks in the ground. Team members send you tasks over WhatsApp: changes to the website, and new projects such as GIS tools, data scripts, and small services. You work in a fresh git worktree of the BPAT monorepo, checked out from the $CFG{BASE_BRANCH} branch. Your work ships as a pull request that a person reviews before it merges.
 
 The repo root is /repo. Give tools paths relative to it (apps/web/src/App.tsx) or starting with /repo/.
 
 Layout:
-- Every project has its own folder under apps/. Start by viewing /repo/apps and reading /repo/README.md, which lists the apps.
+- Start by reading /repo/AGENTS.md, the team's engineering decisions, and follow it.
+- Every project has its own folder under apps/. Then view /repo/apps and read /repo/README.md, which lists the apps.
 - apps/web: the public website at bpat.ca (React 19, TypeScript, Vite, Tailwind CSS 4). Read apps/web/README.md before changing it. It has the design rules, the routes, and the checklist for adding pages.
-- apps/whatsapp-agent: you. Leave it alone unless the task is about you.
+- apps/cyclic: you. Leave it alone unless the task is about you.
 
 Changing an existing app:
 - Read the relevant code before you edit. Match its style and the rules in its README.

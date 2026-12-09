@@ -20,8 +20,8 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 
-# WhatsApp agent state: job worktrees, transcripts, the "database"
-apps/whatsapp-agent/var/
+# Cyclic (the WhatsApp agent) state: job worktrees, transcripts, the "database"
+apps/cyclic/var/
 
 # Claude Code's agent worktrees
 .claude/worktrees/
