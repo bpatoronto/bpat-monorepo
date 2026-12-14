@@ -4,3 +4,6 @@
   base = "apps/web"
   command = "npm run build"
   publish = "dist"
+  # Rebuild when the site changes, or when the API spec that /api-docs shows changes.
+  # (Runs from apps/web. Exit code 0 means "nothing relevant changed, skip the build".)
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../api/openapi.yaml ../../netlify.toml"

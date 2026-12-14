@@ -5,6 +5,7 @@ Monorepo for the Bike Parking Alliance of Toronto. BPAT maps where Toronto is mi
 | Folder | What it is | Stack |
 | --- | --- | --- |
 | [`apps/web`](apps/web/README.md) | The public website at [bpat.ca](https://bpat.ca) | React, TypeScript, Vite, Tailwind |
+| [`apps/api`](apps/api/README.md) | The backend: CMS, outreach tracking and map data. Its spec is what [bpat.ca/api-docs](https://bpat.ca/api-docs) shows | TypeScript, Hono, Postgres |
 | [`apps/cyclic`](apps/cyclic/README.md) | Cyclic, a coding agent you text on WhatsApp. It takes tasks and opens pull requests on this repo | Perl, on purpose |
 
 Each app has its own README, dependencies, and commands. There's no shared tooling at the root yet. Engineering decisions, and the rules coding agents follow, are in [`AGENTS.md`](AGENTS.md).
@@ -20,7 +21,8 @@ npm run dev
 ## CI and deploys
 
 - `.github/workflows/ci.yml` runs one job per app on every pull request and on pushes to `main`.
-- Netlify builds the website from `apps/web`, as set in `netlify.toml`.
+- Netlify builds the website from `apps/web`, as set in `netlify.toml`. It also rebuilds when `apps/api/openapi.yaml` changes, because `/api-docs` shows it.
+- The API isn't deployed yet. See its README.
 
 ## Adding an app
 

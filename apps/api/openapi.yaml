@@ -1,5 +1,5 @@
-# DRAFT. Placeholder spec for /api-docs. Nothing here is built yet.
-# When the real backend exists, delete this file and point the page at the API's generated /openapi.json.
+# The BPAT API's contract. apps/api builds its routes and request validation from this file,
+# and bpat.ca/api-docs renders it. Change the API by changing this file first.
 openapi: 3.1.0
 info:
   title: BPAT API
@@ -140,6 +140,7 @@ paths:
                       data:
                         type: array
                         items: { $ref: '#/components/schemas/PostSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [Posts]
@@ -179,6 +180,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Post' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [Posts]
@@ -207,6 +209,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
     delete:
       tags: [Posts]
@@ -216,6 +219,7 @@ paths:
       security: [{ session: [] }]
       responses:
         '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -246,6 +250,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Post' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -266,6 +271,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Post' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -295,6 +301,7 @@ paths:
                       data:
                         type: array
                         items: { $ref: '#/components/schemas/Revision' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
@@ -317,6 +324,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Post' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -336,8 +344,34 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PreviewLink' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/preview/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Posts]
+      operationId: getPostPreview
+      summary: Open a preview link
+      description: Public, but only with a valid token from a preview link. Returns the draft as it is now.
+      security: [{}]
+      responses:
+        '200':
+          description: The draft.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Post' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404':
+          description: The link is wrong or has expired.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   # ---------------------------------------------------------------- Tags
   /v1/tags:
@@ -402,6 +436,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Tag' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -414,6 +449,7 @@ paths:
       security: [{ session: [] }]
       responses:
         '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -441,12 +477,13 @@ paths:
                       data:
                         type: array
                         items: { $ref: '#/components/schemas/Media' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [Media]
       operationId: uploadMedia
       summary: Upload an image
-      description: Writers and up. JPEG, PNG, WebP or AVIF, up to 10 MB. Images are resized and converted to WebP for the site.
+      description: Writers and up. JPEG, PNG, WebP or AVIF images, or a PDF for a guide, up to 10 MB. Images are resized and converted to WebP for the site.
       security: [{ session: [] }]
       requestBody:
         required: true
@@ -477,7 +514,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '415':
-          description: Not a supported image type.
+          description: Not a supported image type or a PDF.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -508,6 +545,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Media' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
@@ -518,6 +556,7 @@ paths:
       security: [{ session: [] }]
       responses:
         '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -613,6 +652,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TeamMember' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [Team]
@@ -643,6 +683,7 @@ paths:
       security: [{ session: [] }]
       responses:
         '204': { description: Removed. }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -755,6 +796,7 @@ paths:
       security: [{ session: [] }]
       responses:
         '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -815,6 +857,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Guide' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [Guides]
@@ -845,6 +888,7 @@ paths:
       security: [{ session: [] }]
       responses:
         '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -903,6 +947,37 @@ paths:
                       data:
                         type: array
                         items: { $ref: '#/components/schemas/GuideRequest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/guides/{guideId}/requests/{requestId}:
+    parameters:
+      - $ref: '#/components/parameters/guideId'
+      - $ref: '#/components/parameters/requestId'
+    patch:
+      tags: [Guides]
+      operationId: updateGuideRequest
+      summary: Mark a request followed up
+      description: Editors and up.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [followedUp]
+              properties:
+                followedUp: { type: boolean }
+      responses:
+        '200':
+          description: The updated request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GuideRequest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -964,6 +1039,7 @@ paths:
       security: [{ session: [] }]
       responses:
         '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -998,6 +1074,7 @@ paths:
               example: |
                 id,status,address,ward,requesterType,spacesWanted,createdAt
                 3f1c...,owner_contacted,410 Bloor St W,11,business,6,2026-11-02T15:04:00Z
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -1059,6 +1136,7 @@ paths:
                         items: { $ref: '#/components/schemas/RackRequest' }
             application/geo+json:
               schema: { $ref: '#/components/schemas/PointFeatureCollection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -1077,6 +1155,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RackRequest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1088,6 +1167,7 @@ paths:
       security: [{ session: [] }]
       responses:
         '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1139,6 +1219,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RackRequestEvent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1175,6 +1256,7 @@ paths:
                       data:
                         type: array
                         items: { $ref: '#/components/schemas/Property' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
@@ -1221,6 +1303,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PropertyDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1300,8 +1383,33 @@ paths:
                       data:
                         type: array
                         items: { $ref: '#/components/schemas/Signup' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/signups/confirm:
+    post:
+      tags: [Sign-ups]
+      operationId: confirmSignup
+      summary: Confirm a sign-up
+      description: Public. The confirmation email links here with a one-time token.
+      security: [{}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        '204': { description: Confirmed. }
+        '400':
+          description: The link has expired or was already used.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /v1/signups/unsubscribe:
     post:
@@ -1345,6 +1453,7 @@ paths:
       security: [{ session: [] }]
       responses:
         '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1406,6 +1515,7 @@ paths:
                         items: { $ref: '#/components/schemas/Report' }
             application/geo+json:
               schema: { $ref: '#/components/schemas/PointFeatureCollection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
 
     post:
       tags: [Reports]
@@ -1429,7 +1539,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '502':
-          description: BikeSpace didn't accept the report. Nothing was saved. Try again later.
+          description: BikeSpace didn't accept the report, or sending to BikeSpace is turned off on this server. Nothing was saved.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1452,6 +1562,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Report' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/reports/sync:
@@ -1468,6 +1579,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SyncStatus' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Reports]
       operationId: startReportSync
@@ -1518,6 +1630,7 @@ paths:
                         items: { $ref: '#/components/schemas/Rack' }
             application/geo+json:
               schema: { $ref: '#/components/schemas/PointFeatureCollection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
 
   /v1/racks/{rackId}:
     parameters:
@@ -1536,6 +1649,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Rack' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   # ---------------------------------------------------------------- Gaps
@@ -1566,6 +1680,7 @@ paths:
           content:
             application/geo+json:
               schema: { $ref: '#/components/schemas/GapCollection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
 
   /v1/gaps/{cellId}:
     parameters:
@@ -1585,6 +1700,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/GapDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   # ---------------------------------------------------------------- Wards
@@ -1625,6 +1741,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/WardDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   # ---------------------------------------------------------------- Tiles
@@ -1712,6 +1829,7 @@ paths:
           description: Redirect to Google.
           headers:
             Location: { schema: { type: string, format: uri } }
+        '400': { $ref: '#/components/responses/BadRequest' }
 
   /v1/auth/google/callback:
     get:
@@ -1753,6 +1871,7 @@ paths:
       security: [{ session: [] }]
       responses:
         '204': { description: Signed out. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /v1/auth/me:
     get:
@@ -1835,6 +1954,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1851,6 +1971,7 @@ paths:
       security: [{ session: [] }]
       responses:
         '204': { description: Removed. }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1871,6 +1992,7 @@ paths:
       security: [{ session: [] }]
       responses:
         '204': { description: Signed out everywhere. }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1912,6 +2034,7 @@ paths:
                       data:
                         type: array
                         items: { $ref: '#/components/schemas/AuditEvent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -2194,9 +2317,8 @@ components:
             createdAt: { type: string, format: date-time }
             updatedAt: { type: string, format: date-time }
 
-    PostInput:
+    PostFields:
       type: object
-      required: [title]
       properties:
         title: { type: string, maxLength: 140 }
         slug:
@@ -2215,12 +2337,16 @@ components:
             title: { type: string }
             description: { type: string, maxLength: 160 }
 
-    PostUpdate:
-      description: Any fields from creating a post. Changing the slug of a published post keeps the old URL working with a redirect.
+    PostInput:
       allOf:
-        - $ref: '#/components/schemas/PostInput'
+        - $ref: '#/components/schemas/PostFields'
         - type: object
-          required: []
+          required: [title]
+
+    PostUpdate:
+      description: Any of the fields from creating a post, all optional. Changing the slug of a published post keeps the old URL working with a redirect.
+      allOf:
+        - $ref: '#/components/schemas/PostFields'
 
     Revision:
       type: object
@@ -2257,8 +2383,8 @@ components:
         id: { type: string, format: uuid }
         url: { type: string, format: uri, example: 'https://bpat.ca/media/2026/11/bloor-racks.webp' }
         alt: { type: string, example: Six bikes locked to one sign post outside a café on Bloor Street }
-        width: { type: integer, example: 1600 }
-        height: { type: integer, example: 1067 }
+        width: { type: [integer, 'null'], description: '`null` for PDFs.', example: 1600 }
+        height: { type: [integer, 'null'], example: 1067 }
         contentType: { type: string, example: image/webp }
         sizeBytes: { type: integer, example: 184320 }
         createdAt: { type: string, format: date-time }
@@ -2282,9 +2408,8 @@ components:
             instagram: { type: string, format: uri }
         order: { type: integer, example: 3 }
 
-    TeamMemberInput:
+    TeamMemberFields:
       type: object
-      required: [name, title]
       properties:
         name: { type: string }
         title: { type: string }
@@ -2297,12 +2422,16 @@ components:
             linkedin: { type: string, format: uri }
             instagram: { type: string, format: uri }
 
-    TeamMemberUpdate:
-      description: Any fields from adding a team member.
+    TeamMemberInput:
       allOf:
-        - $ref: '#/components/schemas/TeamMemberInput'
+        - $ref: '#/components/schemas/TeamMemberFields'
         - type: object
-          required: []
+          required: [name, title]
+
+    TeamMemberUpdate:
+      description: Any of the fields from adding a team member, all optional.
+      allOf:
+        - $ref: '#/components/schemas/TeamMemberFields'
 
     RackRequestStatus:
       type: string
@@ -2334,7 +2463,7 @@ components:
         status: { $ref: '#/components/schemas/RackRequestStatus' }
         location: { $ref: '#/components/schemas/LatLng' }
         address: { type: string, example: 410 Bloor St W, Toronto }
-        ward: { type: string, example: University-Rosedale }
+        ward: { type: [integer, 'null'], minimum: 1, maximum: 25, example: 11 }
         requesterType:
           type: string
           enum: [resident, business, property_owner, councillor_office, other]
@@ -2498,7 +2627,7 @@ components:
       type: object
       properties:
         id: { type: string, format: uuid }
-        question: { type: string, example: How does BPAT get bike racks installed? }
+        question: { type: string, example: 'How does BPAT get bike racks installed?' }
         answer:
           type: string
           description: Markdown.

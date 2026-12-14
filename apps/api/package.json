@@ -1,0 +1,47 @@
+{
+  "name": "bpat-api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env src/server.ts",
+    "start": "tsx --env-file-if-exists=.env src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
+    "import:wards": "tsx --env-file-if-exists=.env scripts/import-wards.ts",
+    "import:racks": "tsx --env-file-if-exists=.env scripts/import-racks.ts",
+    "sync:bikespace": "tsx --env-file-if-exists=.env scripts/sync-bikespace.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.5.16",
+    "@hono/node-server": "^2.1.8",
+    "@turf/boolean-point-in-polygon": "^7.4.0",
+    "@turf/helpers": "^7.4.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "arctic": "^3.7.0",
+    "drizzle-orm": "^0.45.4",
+    "geojson-vt": "^5.0.4",
+    "h3-js": "^4.5.0",
+    "hono": "^4.13.18",
+    "pg": "^8.23.1",
+    "sharp": "^0.35.5",
+    "vt-pbf": "^3.1.3",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "@types/node": "^24.19.2",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.2",
+    "vitest": "^5.1.0"
+  }
+}

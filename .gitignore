@@ -20,6 +20,10 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 
+# API: the embedded database and local uploads
+apps/api/.data/
+apps/api/uploads/
+
 # Cyclic (the WhatsApp agent) state: job worktrees, transcripts, the "database"
 apps/cyclic/var/
 

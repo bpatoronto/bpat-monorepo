@@ -3,9 +3,9 @@ import '@scalar/api-reference-react/style.css'
 import { Helmet } from 'react-helmet-async'
 import Footer from '../components/Footer'
 import Nav from '../components/Nav'
-// DRAFT: a hand-written placeholder spec. When the real backend exists, delete this file and
-// render the spec it serves instead (content: draftSpec -> url: 'https://api.bpat.ca/openapi.json').
-import draftSpec from '../data/openapi-draft.yaml?raw'
+// The API's own spec, from apps/api. Once the API is deployed, this can load
+// https://api.bpat.ca/openapi.json instead (content: spec -> url: '...').
+import spec from '../../../api/openapi.yaml?raw'
 
 // Swap Scalar's colours and font for BPAT's (see src/index.css).
 const customCss = `
@@ -26,8 +26,7 @@ const customCss = `
 `
 
 /**
- * Docs for BPAT's backend, rendered by Scalar from an OpenAPI spec.
- * The spec is a draft: none of these endpoints exist yet.
+ * Docs for BPAT's backend (apps/api), rendered by Scalar from the API's OpenAPI spec.
  */
 export default function ApiDocsPage() {
     return (
@@ -42,7 +41,7 @@ export default function ApiDocsPage() {
             <main className="bg-paper pt-16 [--scalar-custom-header-height:4rem] md:pt-[4.5rem] md:[--scalar-custom-header-height:4.5rem]">
                 <ApiReferenceReact
                     configuration={{
-                        content: draftSpec,
+                        content: spec,
                         theme: 'default',
                         layout: 'modern',
                         forceDarkModeState: 'light',
